@@ -2,6 +2,7 @@ using BankCore.Api.Db;
 using Microsoft.EntityFrameworkCore;
 using StackExchange.Redis;
 using BankCore.Api.Domain.Services;
+using BankCore.Api.Infrastructure;
 
 namespace BankCore.Api.Extensions;
 
@@ -28,6 +29,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<OutboxService>();
         services.AddScoped<PaymentService>();
         services.AddScoped<MockProviderService>();
+        services.Configure<OutboxWorkerOptions>(config.GetSection("OutboxWorker"));
+        services.AddHostedService<OutboxWorker>();
+        services.AddHostedService<BoletoExpiryWorker>();
         return services;
     }
 }

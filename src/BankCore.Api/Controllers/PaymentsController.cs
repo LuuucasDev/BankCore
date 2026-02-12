@@ -21,6 +21,7 @@ public class PaymentsController : ControllerBase
         _payments = payments;
     }
 
+    // POST /payments
     [HttpPost]
     public async Task<PaymentResponse> Create([FromBody] CreatePaymentRequest req)
     {
@@ -48,10 +49,12 @@ public class PaymentsController : ControllerBase
         );
     }
 
+    // GET /payments?take=50
     [HttpGet]
     public async Task<IEnumerable<PaymentResponse>> GetAll([FromQuery] int take = 50)
     {
         var tenantId = HttpContext.RequireTenantId();
+
         if (take <= 0) take = 50;
         if (take > 200) take = 200;
 
@@ -69,6 +72,7 @@ public class PaymentsController : ControllerBase
         ));
     }
 
+    // GET /payments/{paymentId}
     [HttpGet("{paymentId:guid}")]
     public async Task<PaymentResponse> GetById([FromRoute] Guid paymentId)
     {
@@ -79,6 +83,42 @@ public class PaymentsController : ControllerBase
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == paymentId);
 
         if (p is null) throw new NotFoundException("Payment não encontrado.");
+
+        return new PaymentResponse(
+            p.Id, p.Method, p.Status, p.Reference, p.Currency, p.Amount,
+            p.DebtorAccountId, p.CreditorAccountId, p.ProviderRef, p.HoldId,
+            p.CreatedAt, p.UpdatedAt
+        );
+    }
+
+    // =========================
+    // CHARGEBACK / ESTORNO
+    // =========================
+
+    public record ReversePaymentRequest(
+        string ReversalReference,
+        string? Reason
+    );
+
+    // POST /payments/{paymentId}/reverse
+    [HttpPost("{paymentId:guid}/reverse")]
+    public async Task<PaymentResponse> Reverse(
+        [FromRoute] Guid paymentId,
+        [FromBody] ReversePaymentRequest req)
+    {
+        var tenantId = HttpContext.RequireTenantId();
+        var idemKey = HttpContext.RequireIdempotencyKey(); // obrigatório
+
+        if (string.IsNullOrWhiteSpace(req.ReversalReference))
+            throw new ValidationException("ReversalReference é obrigatório.");
+
+        var p = await _payments.ReverseAsync(
+            tenantId,
+            paymentId,
+            idempotencyKey: idemKey,
+            reversalReference: req.ReversalReference,
+            reason: req.Reason
+        );
 
         return new PaymentResponse(
             p.Id, p.Method, p.Status, p.Reference, p.Currency, p.Amount,
