@@ -24,7 +24,7 @@ public class MockProviderService
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == paymentId);
 
         if (p is null)
-            throw new NotFoundException("Payment n„o encontrado.");
+            throw new NotFoundException("Payment n√£o encontrado.");
 
         // idempotente
         if (p.Status != PaymentStatus.Created)
@@ -52,7 +52,7 @@ public class MockProviderService
         p.Status = PaymentStatus.Settled;
 
         // providerRef mock realista:
-        // PIX usa "E2E" style (sÛ mock)
+        // PIX usa "E2E" style (s√≥ mock)
         p.ProviderRef = p.Method == PaymentMethod.Pix
             ? $"E2E{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}"
             : $"MOCK-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";

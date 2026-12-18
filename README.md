@@ -1,435 +1,158 @@
-﻿A seguir está um README completo (do zero) para o seu projeto BankCore (core bancário em .NET), explicando como rodar, o que ele faz, como testar no Swagger, e fluxos PIX/BOLETO/CARTÃO com idempotência, outbox, holds e ledger.
+﻿<div align="center">
 
-Copie e cole esse conteúdo em um arquivo README.md na raiz do repositório.
+# 🏦 BankCore
 
-BankCore — Core Bancário (Ledger + Pix/Boleto/Card mock)
+**A multi-tenant core banking API in .NET: double-entry ledger, holds, PIX / boleto / card payments, outbox, idempotency, and a read-only AI assistant that customers and agents can talk to.**
 
-Este projeto implementa um core bancário com:
+[![CI](https://github.com/LuuucasDev/BankCore/actions/workflows/ci.yml/badge.svg)](https://github.com/LuuucasDev/BankCore/actions/workflows/ci.yml)
+![.NET](https://img.shields.io/badge/.NET-10_LTS-512BD4?logo=dotnet)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
+![Claude](https://img.shields.io/badge/AI-Claude_(Anthropic)-D97757)
+![MCP](https://img.shields.io/badge/MCP-server-000000)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-Multi-tenant via header X-Tenant-Id
+</div>
 
-Ledger contábil (transações com débito/crédito)
+---
 
-Saldo com:
+## Overview
 
-ledgerAmount (contábil)
+BankCore models how money actually moves inside a bank or payment institution:
 
-reservedAmount (reservas/holds ativas)
+- Every movement is a **double-entry transaction** in the ledger: debits must equal credits, or it is rejected.
+- Balances separate the **ledger amount** (accounting truth) from the **reserved amount** (active holds), so `available = ledger − reserved`.
+- **Payments** (PIX, boleto, card) reserve funds with holds, settle through a provider (mocked) and can be reversed.
+- Side effects go through a **transactional outbox** processed by a background worker.
+- Operations that move money are **idempotent** (`X-Idempotency-Key`): retries replay the stored response instead of charging twice.
+- Every request is isolated by tenant (`X-Tenant-Id`).
 
-availableAmount = ledger - reserved
+On top of that core, an **AI assistant** answers questions like *"why is my available balance lower than my balance?"*. It only uses read-only, tenant-scoped tools over the ledger, and the same tools are available to external agents through an **MCP server**.
 
-Payments (Pix/Boleto/Card) com integração mock
+## 🏗️ Architecture
 
-Outbox Pattern para processamento assíncrono
+```mermaid
+flowchart LR
+    C([Client app]) -->|REST + X-Tenant-Id| API
+    A([Claude Desktop / agents]) -->|MCP /mcp| MCP
 
-Idempotência via header X-Idempotency-Key (Redis)
+    subgraph BankCore.Api
+        API[Controllers]
+        AS[AI Assistant<br/>/assistant/ask]
+        MCP[MCP server]
+        T{{BankingTools<br/>read-only · tenant + customer scoped}}
+        L[LedgerService<br/>double-entry]
+        H[HoldService]
+        P[PaymentService]
+        B[BalanceService]
+        O[[OutboxWorker]]
+        BE[[BoletoExpiryWorker]]
+    end
 
-Stack
+    API --> L & H & P & B
+    AS --> T
+    MCP --> T
+    T --> B
+    P --> H --> B
+    L --> B
+    P --> OB[(Outbox)]
+    O --> OB
+    L & H & P & B --> DB[(PostgreSQL)]
+    AS <--> Claude[(Claude)]
+```
 
-.NET (API ASP.NET Core)
+### Core concepts
 
-PostgreSQL (persistência)
+| Concept | Rule enforced in code |
+|---|---|
+| **Ledger transaction** | At least 2 lines; for each currency Σ debits = Σ credits; amounts > 0; accounts must belong to the tenant |
+| **Balance** | `ledgerAmount` changes only through posted transactions; `reservedAmount` = sum of **Active** holds only |
+| **Hold** | Created only if `available ≥ amount`; captured on settlement, cancelled on failure/expiry |
+| **Payment** | `Created → Settled → Reversed` (only settled payments can be reversed); expired boletos release their hold |
+| **Outbox** | Events written with the business change; a worker locks, publishes and retries them |
+| **Idempotency** | `(tenant, scope, key)` unique; the original response is stored and replayed on retry |
 
-Redis (idempotência e replay de respostas)
+## 🤖 AI assistant
 
-Docker Compose (infra local)
+```http
+POST /assistant/ask
+X-Tenant-Id: 6f1c…
+{ "question": "Qual é o meu saldo disponível?", "customerId": "a3b9…" }
+```
 
-Swagger/OpenAPI (testes)
-
-1) Pré-requisitos
-
-Docker Desktop instalado e rodando
-
-.NET SDK 8.0 (recomendado) ou compatível com o projeto
-
-Visual Studio / VS Code (opcional)
-
-Verificar:
-
-docker --version
-docker compose version
-dotnet --version
-
-2) Como subir a infraestrutura (Postgres + Redis)
-
-Na raiz do repo (onde está o docker-compose.yml):
-
-docker compose up -d
-docker compose ps
-
-
-Você deve ver os containers db e redis como running.
-
-Se quiser parar:
-
-docker compose down
-
-3) Como rodar a API
-
-Entre na pasta do projeto (ajuste se necessário):
-
-cd src/BankCore.Api
-dotnet restore
-dotnet build
-dotnet run
-
-
-A API vai mostrar no terminal a URL (ex.: http://localhost:5114).
-
-Abra o Swagger:
-
-http://localhost:5114/swagger
-
-4) Multi-tenant: como funciona (obrigatório)
-
-Todos os endpoints (exceto alguns admin/infra) exigem:
-
-X-Tenant-Id: <GUID do tenant>
-
-Sem isso, a API retorna 422.
-
-Criar um tenant
-
-No Swagger:
-
-POST /tenants
-
+```json
 {
-  "name": "Meu Tenant"
+  "answer": "Alice checking: saldo disponível R$ 650,00 (R$ 200,00 reservado por pagamentos pendentes).",
+  "steps": [ { "tool": "list_accounts", "arguments": "{}", "resultPreview": "[{\"code\":\"ALICE-001\",\"ledgerBalance\":850,\"reserved\":200,\"available\":650}]" } ],
+  "generatedBy": "demo"
 }
+```
 
+How it stays safe:
 
-A resposta retorna:
+- **Read-only tools:** `list_accounts`, `get_statement`, `list_payments`. The model can't move money, by construction.
+- **Authorization in code, not in the prompt:** tools are instantiated for one tenant and, optionally, one customer. Asking for someone else's account throws, whatever the prompt says.
+- **Numbers come from the ledger:** the model only phrases them. Every tool call is returned in `steps` for auditing.
+- **Works without an API key:** an offline assistant routes intents to the same tools (`generatedBy: "demo"`).
 
-{
-  "id": "GUID_DO_TENANT",
-  "name": "Meu Tenant"
-}
+### MCP
 
+The same tools are exposed at `/mcp` (streamable HTTP). Headers carry the scope: `X-Tenant-Id` (required) and `X-Customer-Id` (optional).
 
-Copie esse id.
+```json
+{ "mcpServers": { "bankcore": { "type": "http", "url": "http://localhost:8080/mcp", "headers": { "X-Tenant-Id": "<tenant-guid>" } } } }
+```
 
-Como passar o X-Tenant-Id no Swagger
+## 🚀 Run it
 
-No Swagger, clique em Authorize e preencha o tenant.
+```bash
+git clone https://github.com/LuuucasDev/BankCore.git && cd BankCore
+ANTHROPIC_API_KEY=sk-ant-... docker compose up --build   # PostgreSQL + Redis + API (key optional)
+```
 
-5) Idempotência: como funciona
+Open **http://localhost:8080** for the API reference (Scalar). Migrations run on startup.
 
-Alguns endpoints exigem o header:
+Quick tour: `POST /tenants` → `POST /customers` → `POST /accounts` → `POST /ledger/transactions` (fund the account) → `POST /payments` (PIX/boleto/card) → `GET /accounts/{id}/statement` → `POST /assistant/ask`.
 
-X-Idempotency-Key: <string>
+## 📡 Main endpoints
 
-Isso garante que:
+| Area | Endpoints |
+|---|---|
+| Tenants / customers / accounts | `POST,GET /tenants` · `POST,GET /customers` · `POST,GET /accounts` · `GET /accounts/{id}/balance` |
+| Ledger | `POST /ledger/transactions` · `GET /ledger/transactions[/{id}]` |
+| Statement | `GET /accounts/{id}/statement?from&to&take&order` (opening balance + running balance) |
+| Holds | `GET /holds?status=` |
+| Payments | `POST /payments` · `GET /payments[/{id}]` · `POST /payments/{id}/reverse` |
+| Operations | `GET /admin/health` · `GET /admin/outbox` · `POST /admin/outbox/process` · `POST /admin/boletos/{id}/paid` |
+| AI | `POST /assistant/ask` · `POST /mcp` |
 
-ao repetir a mesma requisição com a mesma chave, a API replay a mesma resposta,
+## 🧪 Tests
 
-e não executa novamente a operação.
+`dotnet test BankCore.sln`: 12 tests.
 
-Importante:
+- **Ledger invariants:** unbalanced transactions rejected, every transaction sums to zero.
+- **Holds:** a hold reduces available but not ledger balance, and a hold larger than available is rejected.
+- **Assistant security:** customer scope, cross-customer and cross-tenant access denied.
+- **Assistant data:** statement and payment figures come from the ledger, and the offline assistant explains holds.
+- **End to end:** assistant endpoint and MCP `tools/list` over HTTP, plus the OpenAPI document with the tenant header.
 
-Para uma operação nova, use uma idempotency key nova
+## 🛠️ Tech stack
 
-Para retry (repetir a mesma operação), reuse a mesma key
+**.NET 10 (LTS)** · ASP.NET Core · EF Core 10 + **PostgreSQL** (migrations) · Redis · BackgroundServices (outbox, boleto expiry) · OpenAPI + Scalar · **Anthropic C# SDK** + **Microsoft.Extensions.AI** (function calling) · **Model Context Protocol** · xUnit v3 · Docker Compose · GitHub Actions
 
-6) Conceitos do core (como um banco)
-6.1 Ledger
+## 🗺️ Roadmap
 
-Operações contábeis são lançadas no ledger com linhas de débito/crédito.
+- [ ] Real PSP integration for PIX (DICT key lookup, QR codes)
+- [ ] Authentication (OAuth2/JWT) mapping users to tenant + customer scope
+- [ ] Testcontainers integration tests against PostgreSQL
+- [ ] Assistant evals with a labeled set of banking questions
 
-POST /ledger/transactions
+## 📄 License
 
-recebe reference, description e lines
+MIT. See [LICENSE](LICENSE).
 
-lines sempre tem no mínimo 2 linhas
+---
 
-cada linha tem:
-
-accountId
-
-side (Debit ou Credit)
-
-amount
-
-currency
-
-O saldo contábil (ledgerAmount) é atualizado a partir desses lançamentos.
-
-6.2 Balance (saldo)
-
-Para uma conta, a API retorna:
-
-ledgerAmount: saldo contábil
-
-reservedAmount: soma de holds ativas (reservas)
-
-availableAmount: ledgerAmount - reservedAmount
-
-Endpoint:
-GET /accounts/{accountId}/balance
-
-6.3 Holds (reservas)
-
-Reservas são usadas por métodos como Boleto e Card:
-
-quando cria o pagamento, reserva o valor no devedor
-
-quando liquida, a hold é capturada e sai do reserved
-
-GET /holds?status=Active|Captured|Cancelled
-
-Regra correta:
-
-reservedAmount soma somente holds Active
-
-holds Captured não entram mais no reserved
-
-7) Endpoints principais
-7.1 Tenants
-
-POST /tenants cria um tenant
-
-7.2 Customers
-
-POST /customers cria cliente (dentro do tenant)
-
-7.3 Accounts
-
-POST /accounts cria conta
-
-GET /accounts lista contas (quando disponível)
-
-GET /accounts/{id}/balance saldo
-
-7.4 Ledger
-
-POST /ledger/transactions posta uma transação contábil
-
-7.5 Payments (Pix/Boleto/Card)
-
-POST /payments cria um pagamento
-
-GET /payments?take=... lista pagamentos
-
-7.6 Admin / Outbox
-
-GET /admin/outbox?status=New lista eventos pendentes
-
-POST /admin/outbox/process processa a fila (simula worker)
-
-POST /admin/boletos/{paymentId}/paid marca boleto como pago (simula banco)
-
-8) Fluxos de teste no Swagger (passo a passo)
-8.1 Criar Tenant
-
-POST /tenants
-
-Copie o tenantId
-
-No Swagger → Authorize → setar X-Tenant-Id
-
-8.2 Criar contas Devedor e Credor
-
-POST /accounts
-
-Exemplo Devedor:
-
-{
-  "customerId": null,
-  "code": "WALLET:BRL:DEBTOR",
-  "name": "Devedor",
-  "currency": "BRL",
-  "type": "Asset"
-}
-
-
-Exemplo Credor:
-
-{
-  "customerId": null,
-  "code": "WALLET:BRL:CREDITOR",
-  "name": "Credor",
-  "currency": "BRL",
-  "type": "Asset"
-}
-
-
-Guarde os id das contas.
-
-8.3 Funding (colocar dinheiro no Devedor)
-
-Isso é um lançamento contábil: aumenta o devedor e reduz caixa interno.
-
-POST /ledger/transactions
-Header:
-
-X-Idempotency-Key: idem_funding_0001
-
-Body:
-
-{
-  "reference": "FUNDING:DEBTOR:1",
-  "description": "Funding inicial",
-  "lines": [
-    { "accountId": "DEBTOR_ID", "side": "Debit",  "amount": 200.00, "currency": "BRL" },
-    { "accountId": "INTERNAL_CASH_ID", "side": "Credit", "amount": 200.00, "currency": "BRL" }
-  ]
-}
-
-
-Ver saldo:
-GET /accounts/{DEBTOR_ID}/balance
-
-Esperado:
-
-ledgerAmount: 200
-
-reservedAmount: 0
-
-availableAmount: 200
-
-9) PIX (liquidação imediata via outbox)
-9.1 Criar PIX
-
-POST /payments
-Header:
-
-X-Idempotency-Key: idem_pix_0001
-
-{
-  "method": "Pix",
-  "reference": "PIX:1",
-  "debtorAccountId": "DEBTOR_ID",
-  "creditorAccountId": "CREDITOR_ID",
-  "amount": 50.00,
-  "currency": "BRL",
-  "description": "Pix teste"
-}
-
-
-Status esperado:
-
-Created
-
-9.2 Processar outbox (liquidar)
-
-POST /admin/outbox/process
-
-Agora o ledger é postado e o payment muda para:
-
-Settled
-
-9.3 Ver saldos
-
-Devedor:
-
-ledger: 150
-Credor:
-
-ledger: 50
-
-10) BOLETO (reserva + pagamento assíncrono)
-10.1 Criar boleto (cria HOLD)
-
-POST /payments
-Header:
-
-X-Idempotency-Key: idem_boleto_0001
-
-{
-  "method": "Boleto",
-  "reference": "BOLETO:1",
-  "debtorAccountId": "DEBTOR_ID",
-  "creditorAccountId": "CREDITOR_ID",
-  "amount": 30.00,
-  "currency": "BRL",
-  "description": "Boleto teste"
-}
-
-
-Esperado:
-
-payment Created
-
-holdId preenchido
-
-Saldo do devedor agora:
-
-ledger não muda
-
-reserved aumenta 30
-
-available diminui 30
-
-GET /accounts/{DEBTOR_ID}/balance:
-
-reservedAmount: 30
-
-10.2 Simular pagamento do boleto
-
-POST /admin/boletos/{paymentId}/paid
-
-Isso cria evento BOLETO_PAID na outbox.
-
-10.3 Processar outbox (liquidar)
-
-POST /admin/outbox/process
-
-Agora:
-
-ledger settlement (devedor ↓, credor ↑)
-
-hold capturada (Captured)
-
-reservedAmount volta para 0
-
-payment vira Settled
-
-11) CARD (reserva + liquidação mock)
-
-Semelhante ao boleto:
-
-cria hold
-
-ao processar outbox, liquida e captura hold
-
-12) Diagnóstico e troubleshooting
-12.1 “Header X-Tenant-Id obrigatório”
-
-Você esqueceu de setar no Swagger (Authorize) ou no curl.
-
-12.2 “Idempotency replay” não muda nada
-
-Se você repetir uma operação com a mesma X-Idempotency-Key, ele retorna a mesma resposta e não executa de novo.
-
-12.3 Reserved não volta pra 0
-
-Verifique holds:
-
-GET /holds?status=Active
-
-GET /holds?status=Captured
-
-E verifique se BalanceService soma apenas HoldStatus.Active.
-
-13) Comandos úteis
-Infra
-docker compose ps
-docker compose logs -f
-docker compose down
-
-API
-dotnet restore
-dotnet build
-dotnet run
-
-14) Roadmap (próximos passos)
-
-Worker real (HostedService) para processar outbox automaticamente
-
-Expiração automática de boletos
-
-Extrato bancário (statement)
-
-Estorno / chargeback
-
-Integração real com provedores (Pix/Boleto/Card)
+<div align="center">
+Built by <a href="https://github.com/LuuucasDev">Lucas Alves</a> · Back-end engineer (C#/.NET, Python) with production experience in PIX, card and boleto payments
+</div>

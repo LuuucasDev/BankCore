@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16
+    image: postgres:17
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_USER: postgres
@@ -9,11 +9,27 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 10
 
   redis:
     image: redis:7
     ports:
       - "6379:6379"
+
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      ConnectionStrings__Postgres: Host=db;Port=5432;Database=bankcore;Username=postgres;Password=postgres
+      ConnectionStrings__Redis: redis:6379
+      Anthropic__ApiKey: ${ANTHROPIC_API_KEY:-}
 
 volumes:
   pgdata:

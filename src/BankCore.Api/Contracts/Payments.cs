@@ -22,7 +22,7 @@ public class CreatePaymentRequest
 
     public string Currency { get; set; } = "BRL";
 
-    // campos “de mundo real” (mock)
+    // campos â€œde mundo realâ€ (mock)
     public string? PayerName { get; set; }
     public string? PayerDocument { get; set; }
     public string? Description { get; set; }

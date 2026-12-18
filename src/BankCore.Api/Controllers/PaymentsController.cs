@@ -29,7 +29,7 @@ public class PaymentsController : ControllerBase
         var idemKey = HttpContext.RequireIdempotencyKey();
 
         if (string.IsNullOrWhiteSpace(req.Reference))
-            throw new ValidationException("Reference È obrigatÛrio.");
+            throw new ValidationException("Reference √© obrigat√≥rio.");
 
         var p = await _payments.CreateAsync(
             tenantId,
@@ -82,7 +82,7 @@ public class PaymentsController : ControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == paymentId);
 
-        if (p is null) throw new NotFoundException("Payment n„o encontrado.");
+        if (p is null) throw new NotFoundException("Payment n√£o encontrado.");
 
         return new PaymentResponse(
             p.Id, p.Method, p.Status, p.Reference, p.Currency, p.Amount,
@@ -107,10 +107,10 @@ public class PaymentsController : ControllerBase
         [FromBody] ReversePaymentRequest req)
     {
         var tenantId = HttpContext.RequireTenantId();
-        var idemKey = HttpContext.RequireIdempotencyKey(); // obrigatÛrio
+        var idemKey = HttpContext.RequireIdempotencyKey(); // obrigat√≥rio
 
         if (string.IsNullOrWhiteSpace(req.ReversalReference))
-            throw new ValidationException("ReversalReference È obrigatÛrio.");
+            throw new ValidationException("ReversalReference √© obrigat√≥rio.");
 
         var p = await _payments.ReverseAsync(
             tenantId,

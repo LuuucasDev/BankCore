@@ -55,15 +55,15 @@ public class HoldService
     public async Task CancelAsync(Guid tenantId, Guid holdId)
     {
         var hold = await _db.Holds.FirstOrDefaultAsync(h => h.TenantId == tenantId && h.Id == holdId);
-        if (hold is null) throw new NotFoundException("Hold n„o encontrado.");
+        if (hold is null) throw new NotFoundException("Hold n√£o encontrado.");
 
         if (hold.Status != HoldStatus.Active)
-            throw new ValidationException("Hold n„o est· Active.");
+            throw new ValidationException("Hold n√£o est√° Active.");
 
         var bal = await _db.Balances.FirstOrDefaultAsync(b =>
             b.TenantId == tenantId && b.AccountId == hold.AccountId && b.Currency == hold.Currency);
 
-        if (bal is null) throw new ValidationException("Balance n„o encontrado para cancelar hold.");
+        if (bal is null) throw new ValidationException("Balance n√£o encontrado para cancelar hold.");
 
         bal.ReservedAmount -= hold.Amount;
         bal.UpdatedAt = DateTimeOffset.UtcNow;
@@ -77,10 +77,10 @@ public class HoldService
     public async Task CaptureAsync(Guid tenantId, Guid holdId)
     {
         var hold = await _db.Holds.FirstOrDefaultAsync(h => h.TenantId == tenantId && h.Id == holdId);
-        if (hold is null) throw new NotFoundException("Hold n„o encontrado.");
+        if (hold is null) throw new NotFoundException("Hold n√£o encontrado.");
 
         if (hold.Status != HoldStatus.Active)
-            throw new ValidationException("Hold n„o est· Active.");
+            throw new ValidationException("Hold n√£o est√° Active.");
 
         hold.Status = HoldStatus.Captured;
         hold.UpdatedAt = DateTimeOffset.UtcNow;

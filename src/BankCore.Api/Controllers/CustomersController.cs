@@ -21,12 +21,12 @@ public class CustomersController : ControllerBase
         var tenantId = HttpContext.RequireTenantId();
 
         if (string.IsNullOrWhiteSpace(req.ExternalId))
-            throw new ValidationException("ExternalId È obrigatÛrio.");
+            throw new ValidationException("ExternalId √© obrigat√≥rio.");
         if (string.IsNullOrWhiteSpace(req.Name))
-            throw new ValidationException("Name È obrigatÛrio.");
+            throw new ValidationException("Name √© obrigat√≥rio.");
 
         var exists = await _db.Customers.AnyAsync(c => c.TenantId == tenantId && c.ExternalId == req.ExternalId);
-        if (exists) throw new ConflictException("Customer j· existe (ExternalId duplicado).");
+        if (exists) throw new ConflictException("Customer j√° existe (ExternalId duplicado).");
 
         var c = new Customer
         {
@@ -70,7 +70,7 @@ public class CustomersController : ControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Id == customerId);
 
-        if (c is null) throw new NotFoundException("Customer n„o encontrado.");
+        if (c is null) throw new NotFoundException("Customer n√£o encontrado.");
 
         return new CustomerResponse(c.Id, c.ExternalId, c.Name, c.Document, c.KycLevel);
     }

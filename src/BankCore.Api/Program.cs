@@ -1,83 +1,47 @@
+using System.Threading.RateLimiting;
+using BankCore.Api.Assistant;
 using BankCore.Api.Db;
 using BankCore.Api.Extensions;
-using Microsoft.EntityFrameworkCore;
 using BankCore.Api.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddControllers()
-    .AddJsonOptions(o =>
-    {
-        o.JsonSerializerOptions.Converters.Add(
-            new System.Text.Json.Serialization.JsonStringEnumConverter()
-        );
-    });
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(c =>
-{
-    // Tenant header
-    c.AddSecurityDefinition("Tenant", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-    {
-        Name = "X-Tenant-Id",
-        Type = Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey,
-        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-        Description = "Cole aqui o GUID do tenant"
-    });
-
-    // Idempotency header
-    c.AddSecurityDefinition("Idempotency", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-    {
-        Name = "X-Idempotency-Key",
-        Type = Microsoft.OpenApi.Models.SecuritySchemeType.ApiKey,
-        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
-        Description = "Chave idempotente (ex: idem_0001)"
-    });
-
-    c.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
-    {
-        {
-            new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-            {
-                Reference = new Microsoft.OpenApi.Models.OpenApiReference
-                {
-                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                    Id = "Tenant"
-                }
-            },
-            Array.Empty<string>()
-        },
-        {
-            new Microsoft.OpenApi.Models.OpenApiSecurityScheme
-            {
-                Reference = new Microsoft.OpenApi.Models.OpenApiReference
-                {
-                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
-                    Id = "Idempotency"
-                }
-            },
-            Array.Empty<string>()
-        }
-    });
-});
-
-
+builder.Services.AddOpenApi(o => o.AddOperationTransformer<HeaderOpenApiTransformer>());
 builder.Services.AddBankCoreServices(builder.Configuration);
+builder.Services.AddBankAssistant(builder.Configuration);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("ai", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+});
 
 var app = builder.Build();
 
-app.UseSwagger();
-app.UseSwaggerUI();
-
 app.UseMiddleware<ExceptionMiddleware>();
+app.UseRateLimiter();
+
+app.MapOpenApi();
+app.MapScalarApiReference(o => o.WithTitle("BankCore API"));
+app.MapGet("/", () => Results.Redirect("/scalar")).ExcludeFromDescription();
 
 app.MapControllers();
+app.MapAssistant();
+app.MapMcp("/mcp");
 
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BankCoreDbContext>();
-    db.Database.Migrate();
+    if (db.Database.IsRelational()) db.Database.Migrate();
+    else db.Database.EnsureCreated();
 }
 
 app.Run();
+
+public partial class Program;
