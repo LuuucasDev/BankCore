@@ -7,10 +7,10 @@ public static class HttpContextExtensions
     public static Guid RequireTenantId(this HttpContext ctx)
     {
         if (!ctx.Request.Headers.TryGetValue(RequestHeaders.TenantId, out var v))
-            throw new ValidationException("Header X-Tenant-Id È obrigatÛrio.");
+            throw new ValidationException("Header X-Tenant-Id √© obrigat√≥rio.");
 
         if (!Guid.TryParse(v.ToString(), out var tenantId))
-            throw new ValidationException("Header X-Tenant-Id inv·lido.");
+            throw new ValidationException("Header X-Tenant-Id inv√°lido.");
 
         return tenantId;
     }
@@ -18,7 +18,7 @@ public static class HttpContextExtensions
     public static string RequireIdempotencyKey(this HttpContext ctx)
     {
         if (!ctx.Request.Headers.TryGetValue(RequestHeaders.IdempotencyKey, out var v))
-            throw new ValidationException("Header X-Idempotency-Key È obrigatÛrio.");
+            throw new ValidationException("Header X-Idempotency-Key √© obrigat√≥rio.");
 
         var key = v.ToString().Trim();
         if (key.Length < 8)

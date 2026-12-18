@@ -41,7 +41,7 @@ public class StatementsController : ControllerBase
             .FirstOrDefaultAsync(a => a.TenantId == tenantId && a.Id == accountId);
 
         if (acc is null)
-            throw new NotFoundException("Conta n„o encontrada.");
+            throw new NotFoundException("Conta n√£o encontrada.");
 
         var start = from ?? DateTimeOffset.UtcNow.AddDays(-30);
         var end = to ?? DateTimeOffset.UtcNow;
@@ -51,7 +51,7 @@ public class StatementsController : ControllerBase
         var available = _balances.AvailableAmount(bal);
 
         // =========================================================
-        // Opening balance (saldo antes do perÌodo)
+        // Opening balance (saldo antes do per√≠odo)
         // =========================================================
         var openingBalance = await (
             from e in _db.Entries.AsNoTracking()
@@ -64,7 +64,7 @@ public class StatementsController : ControllerBase
         ).SumAsync();
 
         // =========================================================
-        // 1) LEDGER do perÌodo (fonte de verdade)
+        // 1) LEDGER do per√≠odo (fonte de verdade)
         // =========================================================
         var ledgerRows = await (
             from e in _db.Entries.AsNoTracking()
@@ -88,7 +88,7 @@ public class StatementsController : ControllerBase
         ).ToListAsync();
 
         // =========================================================
-        // 2) PAYMENTS do perÌodo (informativo)
+        // 2) PAYMENTS do per√≠odo (informativo)
         // =========================================================
         var paymentRows = await _db.Payments.AsNoTracking()
             .Where(p =>
@@ -115,7 +115,7 @@ public class StatementsController : ControllerBase
             .ToListAsync();
 
         // =========================================================
-        // 3) HOLDS do perÌodo (informativo)
+        // 3) HOLDS do per√≠odo (informativo)
         // =========================================================
         var holdRows = await _db.Holds.AsNoTracking()
             .Where(h =>
@@ -139,7 +139,7 @@ public class StatementsController : ControllerBase
             .ToListAsync();
 
         // =========================================================
-        // Merge ASC (necess·rio para runningBalance correto)
+        // Merge ASC (necess√°rio para runningBalance correto)
         // =========================================================
         var allAsc = ledgerRows
             .Concat(paymentRows)
@@ -159,7 +159,7 @@ public class StatementsController : ControllerBase
         }
 
         // =========================================================
-        // SaÌda: ASC ou DESC
+        // Sa√≠da: ASC ou DESC
         // =========================================================
         List<StatementItem> items;
 
@@ -230,8 +230,8 @@ public class StatementsController : ControllerBase
         public string Description { get; set; } = default!;
         public string Currency { get; set; } = default!;
 
-        public decimal AmountDelta { get; set; }     // sÛ LEDGER muda
-        public decimal RunningBalance { get; set; }  // saldo cont·bil naquele momento
+        public decimal AmountDelta { get; set; }     // s√≥ LEDGER muda
+        public decimal RunningBalance { get; set; }  // saldo cont√°bil naquele momento
 
         public decimal Amount { get; set; }          // payment/hold
 

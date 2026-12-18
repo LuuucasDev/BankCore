@@ -32,7 +32,7 @@ public class LedgerService
     public async Task<Transaction> PostAsync(Guid tenantId, string reference, string? description, List<(Guid accountId, EntrySide side, decimal amount, string currency)> lines)
     {
         if (lines.Count < 2)
-            throw new ValidationException("Transação precisa ter no mínimo 2 linhas.");
+            throw new ValidationException("TransaÃ§Ã£o precisa ter no mÃ­nimo 2 linhas.");
 
         // validar por moeda: soma debit == soma credit
         foreach (var cur in lines.Select(x => x.currency).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -41,7 +41,7 @@ public class LedgerService
             var credit = lines.Where(x => x.currency.Equals(cur, StringComparison.OrdinalIgnoreCase) && x.side == EntrySide.Credit).Sum(x => x.amount);
 
             if (debit != credit)
-                throw new ValidationException($"Transação desbalanceada em {cur}: debit={debit} credit={credit}");
+                throw new ValidationException($"TransaÃ§Ã£o desbalanceada em {cur}: debit={debit} credit={credit}");
         }
 
         var accIds = lines.Select(x => x.accountId).Distinct().ToList();

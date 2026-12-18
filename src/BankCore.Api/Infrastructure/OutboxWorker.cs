@@ -71,7 +71,7 @@ public class OutboxWorker : BackgroundService
 
         foreach (var id in ids)
         {
-            // Claim atÙmico: New -> Processing
+            // Claim at√¥mico: New -> Processing
             var claimed = await db.OutboxEvents
                 .Where(e => e.Id == id && e.Status == OutboxStatus.New)
                 .ExecuteUpdateAsync(setters => setters
@@ -115,7 +115,7 @@ public class OutboxWorker : BackgroundService
     {
         // Tipos suportados
         if (evt.Type != "PAYMENT_CREATED" && evt.Type != "BOLETO_PAID")
-            throw new Exception($"Tipo de evento n„o suportado: {evt.Type}");
+            throw new Exception($"Tipo de evento n√£o suportado: {evt.Type}");
 
         using var doc = JsonDocument.Parse(evt.PayloadJson);
         var root = doc.RootElement;
@@ -126,29 +126,29 @@ public class OutboxWorker : BackgroundService
         var paymentId = pid.GetGuid();
 
         // Precisamos do method para aplicar regra correta do boleto
-        // (PaymentService j· envia "method": "Pix"/"Boleto"/"Card"...)
+        // (PaymentService j√° envia "method": "Pix"/"Boleto"/"Card"...)
         string? method = null;
         if (root.TryGetProperty("method", out var m))
             method = m.GetString();
 
         // Regra banco-real:
-        // - PAYMENT_CREATED: liquida Pix/Card, N√O liquida Boleto
+        // - PAYMENT_CREATED: liquida Pix/Card, N√ÉO liquida Boleto
         // - BOLETO_PAID: liquida Boleto
         if (evt.Type == "PAYMENT_CREATED")
         {
             if (string.Equals(method, "Boleto", StringComparison.OrdinalIgnoreCase))
             {
-                // Boleto n„o liquida na criaÁ„o. SÛ cria hold e aguarda pagamento.
+                // Boleto n√£o liquida na cria√ß√£o. S√≥ cria hold e aguarda pagamento.
                 return;
             }
 
-            // Pix/Card: liquida na criaÁ„o (mock)
+            // Pix/Card: liquida na cria√ß√£o (mock)
             await provider.ProcessPaymentAsync(evt.TenantId, paymentId);
             return;
         }
 
         // evt.Type == "BOLETO_PAID"
-        // SÛ faz sentido liquidar boleto aqui. Se method n„o veio, liquidamos mesmo assim.
+        // S√≥ faz sentido liquidar boleto aqui. Se method n√£o veio, liquidamos mesmo assim.
         await provider.ProcessPaymentAsync(evt.TenantId, paymentId);
     }
 }

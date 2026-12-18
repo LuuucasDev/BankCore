@@ -28,14 +28,14 @@ public class AccountsController : ControllerBase
         var tenantId = HttpContext.RequireTenantId();
 
         if (string.IsNullOrWhiteSpace(req.Code))
-            throw new ValidationException("Code È obrigatÛrio.");
+            throw new ValidationException("Code √© obrigat√≥rio.");
         if (string.IsNullOrWhiteSpace(req.Name))
-            throw new ValidationException("Name È obrigatÛrio.");
+            throw new ValidationException("Name √© obrigat√≥rio.");
         if (string.IsNullOrWhiteSpace(req.Currency))
-            throw new ValidationException("Currency È obrigatÛrio.");
+            throw new ValidationException("Currency √© obrigat√≥rio.");
 
         var exists = await _db.Accounts.AnyAsync(a => a.TenantId == tenantId && a.Code == req.Code);
-        if (exists) throw new ConflictException("Conta j· existe (Code duplicado).");
+        if (exists) throw new ConflictException("Conta j√° existe (Code duplicado).");
 
         var acc = new Account
         {
@@ -81,7 +81,7 @@ public class AccountsController : ControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(a => a.TenantId == tenantId && a.Id == accountId);
 
-        if (acc is null) throw new NotFoundException("Conta n„o encontrada.");
+        if (acc is null) throw new NotFoundException("Conta n√£o encontrada.");
 
         return new AccountResponse(acc.Id, acc.CustomerId, acc.Code, acc.Name, acc.Currency, acc.Type, acc.IsBlocked);
     }
@@ -95,7 +95,7 @@ public class AccountsController : ControllerBase
         var acc = await _db.Accounts.AsNoTracking()
             .FirstOrDefaultAsync(a => a.TenantId == tenantId && a.Id == accountId);
 
-        if (acc is null) throw new NotFoundException("Conta n„o encontrada.");
+        if (acc is null) throw new NotFoundException("Conta n√£o encontrada.");
 
         var bal = await _balances.EnsureAsync(tenantId, accountId, acc.Currency);
         var available = _balances.AvailableAmount(bal);

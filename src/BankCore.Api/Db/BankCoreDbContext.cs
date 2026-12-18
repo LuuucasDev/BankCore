@@ -54,7 +54,7 @@ public class BankCoreDbContext : DbContext
 		b.Entity<OutboxEvent>().HasIndex(x => new { x.TenantId, x.Status });
 		b.Entity<OutboxEvent>().HasIndex(x => x.LockedUntil);
 
-		// precis„o de dinheiro
+		// precis√£o de dinheiro
 		b.Entity<Entry>().Property(x => x.Amount).HasPrecision(18, 2);
 		b.Entity<Balance>().Property(x => x.LedgerAmount).HasPrecision(18, 2);
 		b.Entity<Balance>().Property(x => x.ReservedAmount).HasPrecision(18, 2);

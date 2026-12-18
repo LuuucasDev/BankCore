@@ -18,10 +18,10 @@ public class TenantsController : ControllerBase
     public async Task<TenantResponse> Create([FromBody] TenantCreateRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Length < 2)
-            throw new ValidationException("Name inv·lido.");
+            throw new ValidationException("Name inv√°lido.");
 
         var exists = await _db.Tenants.AnyAsync(t => t.Name == req.Name);
-        if (exists) throw new ConflictException("Tenant j· existe.");
+        if (exists) throw new ConflictException("Tenant j√° existe.");
 
         var t = new Tenant { Name = req.Name };
         _db.Tenants.Add(t);
@@ -50,7 +50,7 @@ public class TenantsController : ControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == tenantId);
 
-        if (t is null) throw new NotFoundException("Tenant n„o encontrado.");
+        if (t is null) throw new NotFoundException("Tenant n√£o encontrado.");
 
         return new TenantResponse(t.Id, t.Name);
     }

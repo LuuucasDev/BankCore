@@ -108,7 +108,7 @@ public class PaymentService
         string? reason = null)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
-            throw new ValidationException("Idempotency-Key obrigatÛrio.");
+            throw new ValidationException("Idempotency-Key obrigat√≥rio.");
 
         const string scope = "PAYMENT_REVERSE";
 
@@ -125,13 +125,13 @@ public class PaymentService
                 x.Id == paymentId);
 
         if (payment is null)
-            throw new NotFoundException("Payment n„o encontrado.");
+            throw new NotFoundException("Payment n√£o encontrado.");
 
         if (existingKey is not null)
             return payment;
 
         if (payment.Status != PaymentStatus.Settled)
-            throw new ValidationException("SÛ pode reverter payment Settled.");
+            throw new ValidationException("S√≥ pode reverter payment Settled.");
 
         var idem = new IdempotencyKey
         {

@@ -34,10 +34,10 @@ public class LedgerController : ControllerBase
         if (cached is not null) return cached;
 
         if (string.IsNullOrWhiteSpace(req.Reference))
-            throw new ValidationException("Reference È obrigatÛrio.");
+            throw new ValidationException("Reference √© obrigat√≥rio.");
 
         if (req.Lines is null || req.Lines.Count < 2)
-            throw new ValidationException("Lines precisa ter no mÌnimo 2 linhas.");
+            throw new ValidationException("Lines precisa ter no m√≠nimo 2 linhas.");
 
         var lines = req.Lines.Select(l =>
             (l.AccountId, l.Side, l.Amount, string.IsNullOrWhiteSpace(l.Currency) ? "BRL" : l.Currency.ToUpperInvariant())
@@ -79,7 +79,7 @@ public class LedgerController : ControllerBase
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.TenantId == tenantId && t.Id == txId);
 
-        if (tx is null) throw new NotFoundException("TransaÁ„o n„o encontrada.");
+        if (tx is null) throw new NotFoundException("Transa√ß√£o n√£o encontrada.");
 
         return new TransactionResponse(tx.Id, tx.Reference, tx.Status.ToString());
     }
